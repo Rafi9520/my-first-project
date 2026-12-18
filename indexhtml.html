@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigenère Cipher Lab</title>
+<meta name="description" content="Information Security project: how the Vigenère cipher works, how it is broken, how to defend against those attacks, and a live encrypt, decrypt and cryptanalysis tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column; the tabula recta (the cipher's own 26x26 table) is the visual motif.
+   Tool and attack lab sit on raised panels, everything else is plain text. */
+:root{
+  --bg:#edf1f3; --surface:#ffffff; --ink:#14232d; --muted:#51636f; --line:#cfd9de;
+  --accent:#0a6c74; --accent-ink:#ffffff; --mark:#b86e00; --markbg:#fff0d2;
+  --good:#1f7a3d; --bad:#b3261e;
+  --display:"Space Grotesk",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e171d; --surface:#15222a; --ink:#e3edf1; --muted:#97aab4; --line:#29404b;
+    --accent:#4fc3cc; --accent-ink:#06262a; --mark:#f0b44c; --markbg:#3a2d10;
+    --good:#6fd08c; --bad:#ff8a80; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e171d; --surface:#15222a; --ink:#e3edf1; --muted:#97aab4; --line:#29404b;
+  --accent:#4fc3cc; --accent-ink:#06262a; --mark:#f0b44c; --markbg:#3a2d10;
+  --good:#6fd08c; --bad:#ff8a80; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 4rem}
+.wrap{max-width:920px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,6vw,3.2rem);letter-spacing:-.02em}
+h2{font-size:clamp(1.4rem,3.6vw,1.9rem);letter-spacing:-.01em;margin-bottom:.9rem}
+h3{font-size:1.1rem;margin:1.4rem 0 .4rem}
+p{margin:.6rem 0;max-width:68ch}
+a{color:var(--accent)}
+code,.mono{font-family:var(--mono);font-size:.9em}
+code{background:var(--markbg);color:var(--ink);padding:.05em .35em;border-radius:3px}
+header{padding-block:2.5rem 1.5rem}
+.eyebrow{font:500 .75rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lede{font-size:1.1rem;color:var(--muted);max-width:60ch;margin-top:.8rem}
+.meta{display:flex;flex-wrap:wrap;gap:.4rem 1.5rem;margin-top:1.2rem;font-size:.85rem;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:.4rem;padding-block:.5rem 1.5rem}
+nav a{font:500 .8rem var(--mono);text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--surface);padding:.35rem .7rem;border-radius:3px}
+nav a:hover,nav a:focus-visible{border-color:var(--accent);color:var(--accent)}
+section{padding-block:2rem;border-top:1px solid var(--line)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1.1rem}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:1.2rem}
+.grid2>*{min-width:0}
+label{display:block;font:500 .75rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:.3rem}
+input,select,textarea,button{font:inherit;color:var(--ink)}
+textarea,input[type=text],input[type=number],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:.55rem .65rem;font-family:var(--mono);font-size:.9rem}
+textarea{resize:vertical;min-height:6.5rem}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:.8rem;align-items:flex-end;margin-top:.8rem}
+.row>*{flex:1 1 150px;min-width:0}
+button{cursor:pointer;background:var(--accent);color:var(--accent-ink);border:0;border-radius:4px;padding:.6rem 1rem;font-weight:600}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button:hover{filter:brightness(1.08)}
+.out{font-family:var(--mono);font-size:1rem;letter-spacing:.04em;word-break:break-word;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:4px;padding:.8rem;min-height:3rem;margin-top:.4rem}
+.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;font-family:var(--mono);font-size:.8rem}
+.steps th,.steps td{padding:.25rem .6rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.steps th{color:var(--muted);font-weight:500}
+.tr th,.tr td{width:24px;height:24px;text-align:center;font-size:11px;padding:0;border:1px solid var(--line)}
+.tr th{color:var(--muted);background:var(--bg);font-weight:500}
+.tr td{cursor:pointer}
+.tr td.rowk,.tr td.colp{background:var(--markbg)}
+.tr td.hit{background:var(--mark);color:var(--surface);font-weight:700}
+.cap{font:500 .85rem var(--mono);margin:.5rem 0;min-height:1.4em}
+.note{font-size:.85rem;color:var(--muted)}
+.fchart{display:flex;gap:2px;height:130px}
+.fchart .fc{flex:1;min-width:0;display:flex;flex-direction:column}
+.plot{position:relative;flex:1;border-bottom:1px solid var(--line)}
+.plot .b{position:absolute;bottom:0;left:0;right:0;background:var(--accent);min-height:1px}
+.plot .b.sel{background:var(--mark)}
+.plot i{position:absolute;left:-1px;right:-1px;height:2px;background:var(--mark)}
+.fc span{font:10px var(--mono);text-align:center;color:var(--muted);padding-top:2px}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.8rem;color:var(--muted);margin-top:.4rem}
+.sw{display:inline-block;width:.8rem;height:.8rem;vertical-align:-1px;margin-right:.3rem;background:var(--accent)}
+.sw.m{background:var(--mark);height:3px;vertical-align:3px}
+.verdict{font-weight:600;margin-top:.6rem}
+.ok{color:var(--good)} .no{color:var(--bad)}
+.keyfound{font:700 1.6rem var(--mono);letter-spacing:.2em;color:var(--mark)}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:.9rem;overflow-x:auto;font:.82rem/1.55 var(--mono);max-width:100%}
+.cmp{width:100%;font-family:var(--body);font-size:.9rem}
+.cmp th,.cmp td{border-bottom:1px solid var(--line);padding:.5rem .6rem;text-align:left;vertical-align:top}
+.cmp th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500}
+details{border-bottom:1px solid var(--line);padding:.7rem 0}
+summary{cursor:pointer;font-weight:600}
+details p{color:var(--muted)}
+ul{padding-left:1.2rem;max-width:68ch} li{margin:.3rem 0}
+footer{border-top:1px solid var(--line);padding-top:1.2rem;font-size:.85rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Information Security project · Polyalphabetic ciphers</div>
+  <h1>Vigenère Cipher Lab</h1>
+  <p class="lede">A repeating-key cipher that resisted cryptanalysts for about 300 years. This page explains how it works, how it is broken, how to defend against those attacks, and lets you run all of it live.</p>
+  <div class="meta">
+    <span><b>Student:</b> YOUR NAME</span>
+    <span><b>Reg. no:</b> YOUR ROLL NUMBER</span>
+    <span><b>Cipher:</b> Vigenère (repeating key), with Autokey as a second variant</span>
+  </div>
+</header>
+
+<nav aria-label="Sections">
+  <a href="#how">How it works</a>
+  <a href="#tool">Cipher tool</a>
+  <a href="#limits">Limitations</a>
+  <a href="#attacks">Attacks</a>
+  <a href="#lab">Attack lab</a>
+  <a href="#defence">Countermeasures</a>
+  <a href="#uses">Applications</a>
+  <a href="#viva">Viva prep</a>
+</nav>
+
+<section id="how">
+  <h2>How the algorithm works</h2>
+  <p>The Vigenère cipher is a polyalphabetic substitution cipher. A Caesar cipher shifts every letter by the same amount. Vigenère picks a keyword and uses each key letter as a different Caesar shift, cycling through the keyword for the whole message.</p>
+  <p>Number the letters A=0 to Z=25. With a key of length <i>m</i>, letter <i>i</i> of the message is processed like this:</p>
+<pre>Encrypt:  C[i] = (P[i] + K[i mod m]) mod 26
+Decrypt:  P[i] = (C[i] - K[i mod m] + 26) mod 26</pre>
+  <p>Worked example with key <code>LEMON</code> (shifts 11, 4, 12, 14, 13):</p>
+<pre>Plaintext  A T T A C K A T D A W N
+Key        L E M O N L E M O N L E
+Ciphertext L X F O P V E F R N H R</pre>
+  <p>The same plaintext letter <code>A</code> becomes <code>L</code>, <code>O</code>, <code>V</code>, <code>R</code> depending on its position. That is what flattens the letter frequencies and defeats the plain Caesar attack.</p>
+
+  <h3>The tabula recta</h3>
+  <p>By hand, the cipher is done with a 26×26 table where each row is the alphabet shifted one more place. Find the row of the key letter and the column of the plaintext letter; the cell where they cross is the ciphertext letter. Click or hover a cell.</p>
+  <div class="panel">
+    <div class="cap" id="tabcap" aria-live="polite">Row = key letter, column = plaintext letter.</div>
+    <div class="scroll"><div id="tab"></div></div>
+  </div>
+
+  <h3>Autokey variant</h3>
+  <p>Autokey (also described by Vigenère himself) uses the keyword once, then continues the key stream with the plaintext itself. With key <code>LEMON</code> and message <code>ATTACKATDAWN</code> the key stream is <code>LEMONATTACKA</code>. The key never repeats, which removes the period that Kasiski and Friedman analysis rely on. The tool below supports both modes.</p>
+</section>
+
+<section id="tool">
+  <h2>Cipher tool</h2>
+  <div class="panel">
+    <label for="msg">Message</label>
+    <textarea id="msg" spellcheck="false">Attack at dawn. Meet at the north gate!</textarea>
+    <div class="row">
+      <div><label for="key">Key (letters only)</label><input type="text" id="key" value="LEMON" autocomplete="off" spellcheck="false"></div>
+      <div><label for="dir">Direction</label><select id="dir"><option value="enc">Encrypt</option><option value="dec">Decrypt</option></select></div>
+      <div><label for="mode">Variant</label><select id="mode"><option value="std">Vigenère (repeating key)</option><option value="auto">Autokey</option></select></div>
+    </div>
+    <label style="margin-top:1rem">Result</label>
+    <div class="out" id="out" aria-live="polite"></div>
+    <div class="row">
+      <button type="button" id="copy" class="ghost">Copy result</button>
+      <button type="button" id="toLab" class="ghost">Send to attack lab</button>
+    </div>
+    <h3>Step by step (first 12 letters)</h3>
+    <div class="scroll"><table class="steps" id="steps"></table></div>
+    <p class="note">Case and punctuation are kept. The key advances only on letters.</p>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>Limitations and drawbacks</h2>
+  <ul>
+    <li><b>The key repeats.</b> A key of length <i>m</i> turns the message into <i>m</i> interleaved Caesar ciphers. That structure is the entire weakness.</li>
+    <li><b>Language statistics survive.</b> Every Caesar column still has English letter frequencies, just shifted.</li>
+    <li><b>Small key space for human-memorable keys.</b> Keys are usually dictionary words, so a word list beats a naive 26<sup>m</sup> search. A random 8-letter key has 26<sup>8</sup> = 208,827,064,576 options, which a computer exhausts easily.</li>
+    <li><b>Key reuse leaks.</b> Two messages under the same key can be aligned and compared.</li>
+    <li><b>No integrity or authentication.</b> An attacker can modify ciphertext without knowing the key.</li>
+    <li><b>Alphabet only.</b> It handles A to Z, so digits, symbols and spacing are either lost or leak message structure.</li>
+    <li><b>Key distribution.</b> Both sides need the same secret key in advance.</li>
+  </ul>
+</section>
+
+<section id="attacks">
+  <h2>Attacks</h2>
+  <p>Historically the cipher was called <i>le chiffre indéchiffrable</i>. Charles Babbage broke it around 1854 without publishing, and Friedrich Kasiski published a general method in 1863.</p>
+
+  <h3>1. Brute force and dictionary attack</h3>
+  <p>Try every key of a given length, or every word in a dictionary, and score each decryption for English. Cost grows as 26<sup>m</sup> for random keys, but dictionary keys fall almost instantly.</p>
+
+  <h3>2. Kasiski examination (ciphertext only)</h3>
+  <p>If the same plaintext fragment (for example <code>THE</code>) appears at two places whose distance is a multiple of the key length, it encrypts to the same ciphertext. Find repeated trigrams, measure the distances between them, and factor those distances. The key length is a common factor. Chance repeats add noise, so the most common large factor wins.</p>
+
+  <h3>3. Friedman index of coincidence (ciphertext only)</h3>
+  <p>The index of coincidence (IC) is the probability that two randomly chosen letters of a text are equal. English is about 0.0667, uniformly random letters about 0.0385 (1/26). Split the ciphertext into <i>L</i> columns and average each column's IC. When <i>L</i> equals the key length, each column is a Caesar cipher, so the average jumps toward 0.066. Wrong lengths stay low.</p>
+
+  <h3>4. Frequency analysis per column</h3>
+  <p>Once the length is known, each column is a Caesar cipher. For each of the 26 shifts, decrypt the column and compare its letter counts with English using chi-squared. The best shift is that key letter. Repeat for every column to recover the whole key.</p>
+
+  <h3>5. Known-plaintext attack</h3>
+  <p>If the attacker has a plaintext and its ciphertext, then <code>K = (C − P) mod 26</code> letter by letter. The key shows up directly, and its repetition reveals the period.</p>
+
+  <h3>6. Chosen-plaintext attack</h3>
+  <p>If the attacker can get a message encrypted, sending <code>AAAA…</code> returns the key stream itself, because A is shift 0.</p>
+
+  <h3>7. Probable-word (crib) attack</h3>
+  <p>Guessing a word that is likely in the message (a greeting, a name, a header) and sliding it along the ciphertext gives candidate key fragments. Fragments that read as a sensible key or repeat consistently are kept.</p>
+</section>
+
+<section id="lab">
+  <h2>Attack lab</h2>
+  <p>This runs attacks 2, 3 and 4 on any ciphertext. It is pre-loaded with a sample encrypted under a secret key. Press <b>Run attack</b> and it recovers the key with no help. Then try the Autokey variant from the cipher tool and watch the attack fail.</p>
+  <div class="panel">
+    <label for="ct">Ciphertext</label>
+    <textarea id="ct" spellcheck="false" style="min-height:8rem"></textarea>
+    <div class="row">
+      <div><label for="lenOverride">Key length (0 = detect automatically)</label><input type="number" id="lenOverride" min="0" max="20" value="0"></div>
+      <button type="button" id="run">Run attack</button>
+      <button type="button" id="sample" class="ghost">Load sample</button>
+    </div>
+    <div id="atk" aria-live="polite"></div>
+  </div>
+</section>
+
+<section id="defence">
+  <h2>Countermeasures</h2>
+  <table class="cmp">
+    <thead><tr><th>Attack</th><th>Defence</th></tr></thead>
+    <tbody>
+      <tr><td>Kasiski and Friedman (periodic key)</td><td>Use a key as long as the message (running key, autokey, or one-time pad) so there is no period to find.</td></tr>
+      <tr><td>Per-column frequency analysis</td><td>Keep columns too short to analyse: a truly random key as long as the message leaves one letter per shift.</td></tr>
+      <tr><td>Brute force and dictionary</td><td>Use long random keys, never dictionary words or names.</td></tr>
+      <tr><td>Known and chosen plaintext</td><td>Never reuse a key. A one-time pad is safe against this because each key stream is used once.</td></tr>
+      <tr><td>Crib attacks</td><td>Avoid predictable message headers and greetings, and compress or pad the message before encrypting.</td></tr>
+      <tr><td>Tampering</td><td>Add a message authentication code. Vigenère gives confidentiality only, and weakly.</td></tr>
+    </tbody>
+  </table>
+  <p>The strongest fix is the <b>one-time pad</b>: a truly random key, at least as long as the message, used once. Shannon proved in 1949 that this gives perfect secrecy. A Vigenère cipher with such a key <i>is</i> a one-time pad over letters, which shows that the weakness is the short repeating key, not the shift arithmetic. In real systems the practical answer is a modern cipher such as AES with an authenticated mode like AES-GCM.</p>
+</section>
+
+<section id="uses">
+  <h2>Real-life applications</h2>
+  <ul>
+    <li><b>Military use, 1860s.</b> Confederate forces in the American Civil War used Vigenère with a brass cipher disk. Union cryptanalysts regularly read the traffic.</li>
+    <li><b>Teaching.</b> It is the standard first example of polyalphabetic substitution, showing why flattening letter frequencies matters and how statistics still break it.</li>
+    <li><b>Puzzles and CTFs.</b> Capture-the-flag competitions and puzzle hunts use Vigenère as a warm-up challenge.</li>
+    <li><b>Kryptos sculpture.</b> Jim Sanborn's sculpture at CIA headquarters uses Vigenère-style ciphers, with keyed alphabets, in its first two passages.</li>
+    <li><b>Foundation for later machines.</b> Rotor machines such as Enigma are mechanical polyalphabetic ciphers whose key stream is far longer and does not visibly repeat.</li>
+    <li><b>Light obfuscation.</b> It is occasionally used to hide spoilers or casual text, never for real secrets.</li>
+  </ul>
+  <p>It is not used to protect modern data. Anything sensitive should use standardised, reviewed algorithms.</p>
+</section>
+
+<section id="viva">
+  <h2>Viva preparation</h2>
+  <details><summary>Why is Vigenère stronger than Caesar?</summary><p>Caesar uses one shift, so 25 keys and unchanged letter frequencies. Vigenère uses a different shift per position, so one plaintext letter maps to several ciphertext letters and the frequency curve is flattened.</p></details>
+  <details><summary>Why is it still weak?</summary><p>The key repeats. That makes the ciphertext a set of interleaved Caesar ciphers, and the repetition leaks the key length.</p></details>
+  <details><summary>How does Kasiski work?</summary><p>Repeated plaintext fragments aligned with the same key position give repeated ciphertext fragments. Their distance is a multiple of the key length, so factoring the distances reveals it.</p></details>
+  <details><summary>What is the index of coincidence and what values should I know?</summary><p>The probability that two random letters from a text match. English is about 0.067, random text about 0.038. Averaging column ICs for each guessed length finds the real key length because only the right length gives English-like columns.</p></details>
+  <details><summary>Once I know the key length, how do I get the key?</summary><p>Split into columns. For each column try all 26 shifts and pick the one whose decrypted letter counts best match English by chi-squared. That shift is the key letter.</p></details>
+  <details><summary>How many keys are there?</summary><p>26<sup>m</sup> for a key of length m. For m = 6 that is 308,915,776. Dictionary keys are far fewer in practice.</p></details>
+  <details><summary>Does a longer key help?</summary><p>Yes, but only partly. Longer keys need more ciphertext for the statistics to work, but the structure stays periodic. Only a random key as long as the message removes the weakness.</p></details>
+  <details><summary>What is autokey and does it fix everything?</summary><p>The key stream continues with the plaintext, so it never repeats. It defeats Kasiski and Friedman in their basic form, but it is still attackable, because the key stream is English text, which has statistics and guessable words.</p></details>
+  <details><summary>What is a one-time pad?</summary><p>A random key at least as long as the message, used only once. It gives perfect secrecy. The cost is generating and sharing a key as large as all the data.</p></details>
+  <details><summary>Who invented it?</summary><p>Giovan Battista Bellaso described it in 1553. It was later misattributed to Blaise de Vigenère, who published a stronger autokey cipher in 1586.</p></details>
+  <details><summary>Where does your project demonstrate this?</summary><p>The cipher tool encrypts and decrypts in both variants and shows each step. The attack lab recovers an unknown key using Kasiski counts, the index of coincidence and chi-squared, and visibly fails on autokey ciphertext.</p></details>
+</section>
+
+<footer>
+  Built for an Information Security course project. All cipher and attack code runs in your browser; nothing is sent anywhere.
+</footer>
+</div>
+
+<script id="core">
+const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const EN=[8.167,1.492,2.782,4.253,12.702,2.228,2.015,6.094,6.966,0.153,0.772,4.025,2.406,6.749,7.507,1.929,0.095,5.987,6.327,9.056,2.758,0.978,2.360,0.150,1.974,0.074];
+const EN_IC=0.0667;
+function onlyKey(k){return String(k).toUpperCase().replace(/[^A-Z]/g,'')}
+function letters(s){return String(s).toUpperCase().replace(/[^A-Z]/g,'')}
+
+/* One routine for both variants. auto=false: key repeats. auto=true: key, then the plaintext. */
+function run(text,key,dec,auto,tr){
+  key=onlyKey(key); if(!key) return text;
+  const st=[...key].map(c=>A.indexOf(c)); let j=0,out='';
+  for(const ch of text){
+    const u=ch.toUpperCase(),p=A.indexOf(u);
+    if(p<0||u.length!==1){out+=ch;continue}
+    const k=auto?st[j]:st[j%st.length]; j++;
+    const r=dec?(p+26-k)%26:(p+k)%26;
+    if(auto) st.push(dec?r:p);
+    if(tr) tr.push({a:p,k,r});
+    out+=ch===u?A[r]:A[r].toLowerCase();
+  }
+  return out;
+}
+
+function ic(s){
+  const n=s.length; if(n<2) return 0;
+  const f=Array(26).fill(0); for(const c of s) f[A.indexOf(c)]++;
+  let t=0; for(const x of f) t+=x*(x-1);
+  return t/(n*(n-1));
+}
+function columns(s,L){const c=Array.from({length:L},()=>'');for(let i=0;i<s.length;i++)c[i%L]+=s[i];return c}
+function avgIC(s,L){const c=columns(s,L);return c.reduce((a,x)=>a+ic(x),0)/L}
+
+function kasiski(s,maxFactor=20){
+  const pos=new Map();
+  for(let i=0;i+3<=s.length;i++){const g=s.substr(i,3);if(!pos.has(g))pos.set(g,[]);pos.get(g).push(i)}
+  const reps=[];
+  for(const [gram,p] of pos){
+    if(p.length<2) continue;
+    const d=[]; for(let i=1;i<p.length;i++) d.push(p[i]-p[i-1]);
+    reps.push({gram,pos:p,dists:d});
+  }
+  reps.sort((a,b)=>b.pos.length-a.pos.length||a.pos[0]-b.pos[0]);
+  const factors=[];
+  for(let f=2;f<=maxFactor;f++){
+    let n=0; for(const r of reps) for(const d of r.dists) if(d%f===0) n++;
+    factors.push({f,count:n});
+  }
+  return {reps,factors};
+}
+
+function guessLen(scores){
+  const best=Math.max(...scores);
+  for(let i=0;i<scores.length;i++) if(scores[i]>=0.9*best) return i+1;
+  return 1;
+}
+
+function chiShift(col){
+  const n=col.length, cnt=Array(26).fill(0);
+  for(const c of col) cnt[A.indexOf(c)]++;
+  let best=0,bestChi=Infinity;
+  for(let s=0;s<26;s++){
+    let chi=0;
+    for(let i=0;i<26;i++){
+      const obs=cnt[(i+s)%26], exp=n*EN[i]/100;
+      chi+=(obs-exp)*(obs-exp)/exp;
+    }
+    if(chi<bestChi){bestChi=chi;best=s}
+  }
+  return {shift:best,chi:bestChi};
+}
+
+function crack(ct,forceLen){
+  const s=letters(ct);
+  const maxL=Math.min(20,Math.floor(s.length/4));
+  const scores=[]; for(let L=1;L<=maxL;L++) scores.push(avgIC(s,L));
+  const L=forceLen>0?forceLen:guessLen(scores);
+  const cols=columns(s,L);
+  const per=cols.map(chiShift);
+  const key=per.map(p=>A[p.shift]).join('');
+  const plain=run(ct,key,true,false);
+  return {s,scores,L,cols,per,key,plain,plainIC:ic(letters(plain))};
+}
+</script>
+
+<script id="ui">
+const $=id=>document.getElementById(id);
+const SAMPLE_PLAIN="Information security protects data from people who should not read it or change it. A cipher is one tool among many. It hides the meaning of a message by transforming each letter according to a secret key. The Vigenere cipher improved on the simple Caesar shift by using several shifts in a repeating pattern, so the same plaintext letter can become different ciphertext letters. For three centuries this made it look unbreakable. Then analysts noticed that repeated words in the plaintext line up with the repeating key, and that the distance between those repeats reveals the length of the key. Once the length is known, the cipher falls apart into several small Caesar ciphers, and each of those yields to simple frequency counting.";
+const SAMPLE_KEY="CIPHER";
+function group5(s){return s.replace(/[^A-Za-z]/g,'').replace(/(.{5})/g,'$1 ').trim()}
+
+/* tabula recta */
+function buildTabula(){
+  let h='<table class="tr"><tr><th></th>'+[...A].map(c=>'<th>'+c+'</th>').join('')+'</tr>';
+  for(let r=0;r<26;r++){
+    h+='<tr><th>'+A[r]+'</th>';
+    for(let c=0;c<26;c++) h+='<td data-r="'+r+'" data-c="'+c+'">'+A[(r+c)%26]+'</td>';
+    h+='</tr>';
+  }
+  $('tab').innerHTML=h+'</table>';
+}
+function hl(k,p){
+  document.querySelectorAll('#tab td').forEach(td=>{
+    const r=+td.dataset.r,c=+td.dataset.c;
+    td.className=(r===k&&c===p)?'hit':r===k?'rowk':c===p?'colp':'';
+  });
+  $('tabcap').textContent='Key '+A[k]+' + plaintext '+A[p]+' = ciphertext '+A[(k+p)%26];
+}
+function tabPick(e){const td=e.target.closest('td');if(td)hl(+td.dataset.r,+td.dataset.c)}
+
+/* cipher tool */
+function doTool(){
+  const dec=$('dir').value==='dec', auto=$('mode').value==='auto';
+  const key=$('key').value, msg=$('msg').value;
+  if(!onlyKey(key)){$('out').textContent='Enter a key made of letters.';$('steps').innerHTML='';return}
+  const tr=[], out=run(msg,key,dec,auto,tr);
+  $('out').textContent=out;
+  let h='<tr><th>#</th><th>'+(dec?'Cipher':'Plain')+'</th><th>Key</th><th>Calculation</th><th>'+(dec?'Plain':'Cipher')+'</th></tr>';
+  tr.slice(0,12).forEach((t,i)=>{
+    const calc=dec?'('+t.a+' − '+t.k+') mod 26 = '+t.r:'('+t.a+' + '+t.k+') mod 26 = '+t.r;
+    h+='<tr><td>'+(i+1)+'</td><td>'+A[t.a]+'</td><td>'+A[t.k]+'</td><td>'+calc+'</td><td>'+A[t.r]+'</td></tr>';
+  });
+  $('steps').innerHTML=h;
+  if(tr.length) hl(tr[0].k,dec?tr[0].r:tr[0].a);
+}
+
+/* charts */
+function freqChart(el,s,sel){
+  const n=s.length||1, f=Array(26).fill(0);
+  for(const c of s) f[A.indexOf(c)]++;
+  const pc=f.map(x=>x*100/n), max=Math.max(...pc,...EN);
+  el.innerHTML=[...A].map((c,i)=>'<div class="fc"><div class="plot"><div class="b" style="height:'+(pc[i]/max*100)+'%"></div><i style="bottom:'+(EN[i]/max*100)+'%"></i></div><span>'+c+'</span></div>').join('');
+}
+function icChart(el,scores,chosen){
+  const max=0.075;
+  el.innerHTML=scores.map((v,i)=>'<div class="fc"><div class="plot"><div class="b'+(i+1===chosen?' sel':'')+'" style="height:'+(v/max*100)+'%"></div><i style="bottom:'+(EN_IC/max*100)+'%"></i></div><span>'+(i+1)+'</span></div>').join('');
+}
+
+/* attack lab */
+function doAttack(){
+  const raw=$('ct').value, s=letters(raw), box=$('atk');
+  if(s.length<60){box.innerHTML='<p class="no">Paste at least 60 letters of ciphertext. Statistical attacks need text to count.</p>';return}
+  const ka=kasiski(s), res=crack(raw,Math.max(0,Math.min(20,parseInt($('lenOverride').value,10)||0)));
+  const top=ka.reps.slice(0,6);
+  const maxF=Math.max(1,...ka.factors.map(f=>f.count));
+  let h='<h3>1. Kasiski: repeated trigrams</h3>';
+  if(!top.length){h+='<p class="note">No repeated trigrams found. Autokey or very short text often looks like this.</p>'}
+  else{
+    h+='<div class="scroll"><table class="steps"><tr><th>Trigram</th><th>Positions</th><th>Distances</th></tr>'+
+      top.map(r=>'<tr><td>'+r.gram+'</td><td>'+r.pos.join(', ')+'</td><td>'+r.dists.join(', ')+'</td></tr>').join('')+'</table></div>';
+    h+='<p class="note">How many measured distances each factor divides. The key length is usually a large factor with a high count.</p>';
+    h+='<div class="scroll"><table class="steps"><tr>'+ka.factors.map(f=>'<th>'+f.f+'</th>').join('')+'</tr><tr>'+
+      ka.factors.map(f=>'<td style="'+(f.count===maxF?'color:var(--mark);font-weight:700':'')+'">'+f.count+'</td>').join('')+'</tr></table></div>';
+  }
+  h+='<h3>2. Friedman: average index of coincidence per key length</h3><div class="fchart" id="icc"></div>'+
+    '<div class="legend"><span><span class="sw"></span>average IC for that length</span><span><span class="sw m"></span>English 0.0667</span></div>';
+  h+='<p class="verdict">Key length used: '+res.L+(parseInt($('lenOverride').value,10)>0?' (set by you)':' (detected)')+'</p>';
+  h+='<h3>3. Per-column frequency analysis</h3>'+
+    '<div class="scroll"><table class="steps"><tr><th>Column</th>'+res.per.map((p,i)=>'<th>'+(i+1)+'</th>').join('')+'</tr>'+
+    '<tr><td>Best shift</td>'+res.per.map(p=>'<td>'+p.shift+'</td>').join('')+'</tr>'+
+    '<tr><td>Key letter</td>'+res.per.map(p=>'<td>'+A[p.shift]+'</td>').join('')+'</tr></table></div>';
+  h+='<p class="note">Whole ciphertext (flat, shifts are mixed) compared with column 1 only (spiky, one Caesar shift):</p>'+
+    '<div class="fchart" id="f1"></div><div class="legend"><span>All letters</span></div>'+
+    '<div class="fchart" id="f2" style="margin-top:.8rem"></div><div class="legend"><span>Column 1</span><span><span class="sw m"></span>English letter frequency</span></div>';
+  h+='<h3>Recovered key</h3><div class="keyfound">'+res.key+'</div>';
+  const looks=res.plainIC>0.058;
+  h+='<p class="verdict '+(looks?'ok':'no')+'">Index of coincidence of the result: '+res.plainIC.toFixed(4)+(looks?' → looks like English, attack succeeded.':' → does not look like English. The ciphertext may not be a repeating-key Vigenère (autokey, for example), or the text is too short.')+'</p>';
+  h+='<label>Decrypted text</label><div class="out" id="plainout"></div>';
+  box.innerHTML=h;
+  icChart($('icc'),res.scores,res.L);
+  freqChart($('f1'),res.s);
+  freqChart($('f2'),res.cols[0]);
+  $('plainout').textContent=res.plain;
+}
+function loadSample(){
+  $('ct').value=group5(run(SAMPLE_PLAIN,SAMPLE_KEY,false,false)).toUpperCase();
+  $('lenOverride').value=0;
+}
+
+buildTabula();
+$('tab').addEventListener('mouseover',tabPick);
+$('tab').addEventListener('click',tabPick);
+['msg','key','dir','mode'].forEach(id=>$(id).addEventListener('input',doTool));
+$('copy').addEventListener('click',()=>{
+  const t=$('out').textContent, b=$('copy');
+  const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy result',1200)};
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,()=>{});
+});
+$('toLab').addEventListener('click',()=>{
+  $('ct').value=$('out').textContent;
+  $('lab').scrollIntoView();
+  doAttack();
+});
+$('run').addEventListener('click',doAttack);
+$('sample').addEventListener('click',()=>{loadSample();doAttack()});
+doTool();
+loadSample();
+doAttack();
+</script>
+</body>
+</html>
